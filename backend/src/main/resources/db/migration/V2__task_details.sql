@@ -1,0 +1,2 @@
+ALTER TABLE entries ADD COLUMN priority VARCHAR(10) DEFAULT 'Medium' NOT NULL;
+ALTER TABLE entries ADD COLUMN due_date DATE;

@@ -94,28 +94,33 @@ class Api {
     List<Map<String,Object>> members() {
         return db.queryForList("SELECT email,access_level FROM members ORDER BY id");
     }
-        record Item(String title,String status,Long amount) {}
+        record Item(String title,String status,Long amount,String priority,java.time.LocalDate due) {
+        String level() { return priority==null?"Medium":priority; }
+    }
+    record TaskView(long id,String title,String stage,long amount,String priority,java.time.LocalDate due) {}
     private void check(Item i) {
-        if(i.title()==null || i.title().isBlank() || i.title().length()>100 ||
+        if(!Set.of("Low","Medium","High").contains(i.level()) || i.title()==null || i.title().isBlank() || i.title().length()>100 ||
             i.status()==null || !Set.of("Pending", "In progress", "Completed").contains(i.status()) ||
             i.amount()==null || i.amount()<0 || i.amount()>1000000000L)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
     @GetMapping("/items")
-    List<Map<String,Object>> items(@AuthenticationPrincipal Jwt jwt) {
-        return db.queryForList("SELECT id,title,stage,amount FROM entries WHERE owner_email=? ORDER BY id DESC",jwt.getSubject());
+    List<TaskView> items(@AuthenticationPrincipal Jwt jwt) {
+        return db.query("SELECT id,title,stage,amount,priority,due_date FROM entries WHERE owner_email=? ORDER BY id DESC",
+            (rs,n)->new TaskView(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getLong(4),
+                rs.getString(5),rs.getObject(6,java.time.LocalDate.class)),jwt.getSubject());
     }
     @PostMapping("/items")
     void add(@AuthenticationPrincipal Jwt jwt,@RequestBody Item item) {
         check(item);
-        db.update("INSERT INTO entries(owner_email,title,stage,amount) VALUES (?,?,?,?)",
-            jwt.getSubject(),item.title().strip(),item.status(),item.amount());
+        db.update("INSERT INTO entries(owner_email,title,stage,amount,priority,due_date) VALUES (?,?,?,?,?,?)",
+            jwt.getSubject(),item.title().strip(),item.status(),item.amount(),item.level(),item.due());
     }
     @PutMapping("/items/{id}")
     void edit(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@RequestBody Item item) {
         check(item);
-        if(db.update("UPDATE entries SET title=?,stage=?,amount=? WHERE id=? AND owner_email=?",
-            item.title().strip(),item.status(),item.amount(),id,jwt.getSubject())==0)
+        if(db.update("UPDATE entries SET title=?,stage=?,amount=?,priority=?,due_date=? WHERE id=? AND owner_email=?",
+            item.title().strip(),item.status(),item.amount(),item.level(),item.due(),id,jwt.getSubject())==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
     @DeleteMapping("/items/{id}")
